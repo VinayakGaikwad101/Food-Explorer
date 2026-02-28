@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Food Explorer
 
-## Getting Started
+A responsive web application for searching, filtering, and viewing detailed nutritional information about food products, built on top of the OpenFoodFacts API.
 
-First, run the development server:
+## Local Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Clone this repository.
+2. Install dependencies by running `npm install`.
+3. Start the development server with `npm run dev`.
+4. Open `http://localhost:3000` in your browser.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Technical Decisions & Architecture
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+While building this application, I focused on creating a resilient frontend that handles the quirks of a free, public API without compromising the user experience.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### API Proxy & CORS Handling
 
-## Learn More
+The OpenFoodFacts API enforces strict CORS policies and frequently throttles requests that lack specific `User-Agent` headers. To solve this, all external network requests are routed through a custom Next.js Route Handler (`app/api/proxy/route.ts`). This backend-for-frontend proxy safely attaches the required headers and bypasses browser CORS restrictions. It also implements an `AbortController` with a 10-second timeout to prevent the UI from hanging if the external database is under heavy load.
 
-To learn more about Next.js, take a look at the following resources:
+### Data Normalization Layer
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The raw data returned by OpenFoodFacts is heavily nested, uses inconsistent naming conventions, and frequently misses fields. Rather than passing this messy data directly to the React components, I implemented an adapter pattern (`utils/mappers.ts`). This utility catches the raw JSON and transforms it into a clean, strictly typed `Product` interface. It provides safe fallbacks for missing data, keeping the UI components clean and free of excessive null checks.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### In-Memory Caching
 
-## Deploy on Vercel
+To minimize redundant network requests and improve perceived load times, the API service layer uses a standard JavaScript `Map` to cache responses. Cache keys are generated based on query parameters (e.g., `search-nutella-1`). If a user navigates between categories or pages they have already visited, the data is served instantly from memory.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Search State & API Optimization
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+To prevent race conditions and avoid hammering the API with a request on every keystroke, the search and filter controls manage their state locally. The application enters a "dirty state" when parameters are changed, visually prompting the user to click the search button to apply their filters. This ensures network calls are only made intentionally.
+
+### Client-Side Sorting
+
+To make the UI feel fast, sorting operations (A-Z, Z-A, and Nutrition Grades) are handled entirely on the client side using React's `useMemo` hook. By sorting the existing array in memory, we avoid unnecessary network round-trips to the server.
+
+### Graceful Degradation
+
+The OpenFoodFacts endpoint for categories (`categories.json`) is a massive payload and frequently times out. The application is built to handle these 500/504 errors gracefully. If the proxy catches a timeout, it passes a readable error message down to the frontend, which clears the loading state and displays a user-friendly error UI with a "Try Again" action, rather than crashing the application.
+
+## Tech Stack
+
+- **Framework:** Next.js (App Router, React 18)
+- **Language:** TypeScript
+- **Styling:** Tailwind CSS
+- **Data Source:** OpenFoodFacts REST API
+
+## Time Taken
+
+**Total time to complete:** 5 hrs (1 hr studying the API structure, 4 hrs for development)
